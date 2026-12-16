@@ -37,4 +37,13 @@ If an engineer leaves a backlog, set the owner empty only through the developer.
 - Before `/feature`: pull, so the new backlog number is not a duplicate.
 - Before `/run-backlog`: pull, and list ready backlogs of other engineers so that you do not take them.
 - At the end of a session: make sure that all notes are pushed and the outbox is empty. If the outbox is not empty, tell the developer.
-- If two engineers made the same backlog number, keep the older one. Renumber the newer one. Tell both engineers.
+
+## Duplicate backlog numbers
+Two engineers can get the same number at the same moment. `harness.mjs new` fixes the common case by itself: it shifts the new backlog to the next free number and prints "number N was taken". Tell the developer the new number.
+For other cases (for example after a pull):
+1. Run `node harness/bin/harness.mjs check`. It lists each file with a duplicate number, with owner, created date, and whether the branch is pushed.
+2. The older backlog keeps the number. If the created dates are equal, the backlog with a pushed branch keeps it.
+3. The owner of the other backlog runs `node harness/bin/harness.mjs renumber <file name>`. The script moves it to the next free number and updates the file name, `id`, heading, and `branch`.
+4. If the other engineer owns the backlog, do not renumber it. Tell the developer to ask that engineer to run engineer-sync.
+5. If branch `backlog/<old>-<slug>` or its worktree exists, rename them: `git branch -m backlog/<old>-<slug> backlog/<new>-<slug>`, and move the worktree with `git worktree move`.
+6. Fix the tracker row: change the `No` of the moved backlog. Tell the developer which number changed.

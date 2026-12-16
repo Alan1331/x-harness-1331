@@ -75,6 +75,23 @@ const remoteMax = () => {
   return Math.max(0, ...[...out.matchAll(/backlog\/(\d+)-/g)].map((m) => +m[1]));
 };
 
+const dupes = () => {
+  const by = {};
+  for (const f of files().sort()) (by[parseInt(f, 10)] ||= []).push(f);
+  return Object.values(by).filter((a) => a.length > 1);
+};
+// Move a backlog to the next free number. Updates the file name, id, heading, and branch.
+const renumber = (file) => {
+  const old = parseInt(file, 10), slug = file.replace(/^\d+-/, '').replace(/\.md$/, '');
+  const n = Math.max(0, ...files().map((x) => parseInt(x, 10)), remoteMax()) + 1;
+  const t = setField(setField(read(path.join(BL, file)), 'id', n), 'branch', `backlog/${n}-${slug}`).replace(/^# \d+\./m, `# ${n}.`);
+  fs.rmSync(path.join(BL, file));
+  fs.writeFileSync(path.join(BL, `${String(n).padStart(4, '0')}-${slug}.md`), t.trimEnd() + `
+- ${today()} | ${me()} | renumbered ${old} -> ${n}
+`);
+  return n;
+};
+
 // ---- commands ------------------------------------------------------------
 const cmd = {
   next() { console.log(Math.max(0, ...files().map((f) => parseInt(f, 10)), remoteMax()) + 1); },
@@ -89,9 +106,48 @@ const cmd = {
       .replaceAll('{{date}}', today()).replaceAll('{{branch}}', `backlog/${n}-${slug}`);
     const f = path.join(BL, `${String(n).padStart(4, '0')}-${slug}.md`);
     fs.writeFileSync(f, t);
-    commitPush(f, `backlog ${n}: create`);
-    outbox({ id: n, title, status: 'draft', owner: me() });
-    console.log(f);
+    git(['add', f], ROOT);
+    git(['commit', '-m', `backlog ${n}: create`], ROOT);
+    let last = path.basename(f);
+    if (hasRemote()) {
+      try { git(['push'], ROOT); } catch {
+        // Another engineer pushed first. Rebase, and shift our number if it is now taken.
+        try { git(['pull', '--rebase'], ROOT); } catch { die('rebase conflict. Run: git rebase --abort, then use engineer-sync.'); }
+        if (dupes().some((a) => a.includes(last))) {
+          const m = renumber(last);
+          git(['add', '-A', '--', BL], ROOT);
+          git(['commit', '-m', `backlog ${m}: renumber from ${n}`], ROOT);
+          console.error(`number ${n} was taken. The backlog is now number ${m}.`);
+          last = files().find((x) => parseInt(x, 10) === m);
+        }
+        try { git(['push'], ROOT); } catch { console.error('warning: push failed. Run engineer-sync.'); }
+      }
+    }
+    outbox({ id: parseInt(last, 10), title, status: 'draft', owner: me() });
+    console.log(path.join(BL, last));
+  },
+
+  // Show backlog numbers that are used twice. The older backlog keeps the number.
+  check() {
+    try { git(['fetch','--all','--prune'], ROOT); git(['pull','--rebase'], ROOT); } catch (e) { die('pull failed: ' + (e.stderr || e.message)); }
+    for (const group of dupes()) for (const f of group) {
+      const t = read(path.join(BL, f)), b = field(t, 'branch');
+      const remote = !!tryGit(['ls-remote', '--exit-code', '--heads', 'origin', b], ROOT);
+      console.log([f, field(t, 'owner'), field(t, 'created'), remote ? 'branch-pushed' : 'no-branch'].join(' | '));
+    }
+  },
+
+  renumber(file) {
+    onDev();
+    const t = read(path.join(BL, file));
+    if (field(t, 'owner') !== me()) die('only the owner can renumber a backlog');
+    if (!dupes().some((a) => a.includes(file))) die('this number is not used twice');
+    const m = renumber(file);
+    git(['add', '-A', '--', BL], ROOT);
+    git(['commit', '-m', `backlog ${m}: renumber`], ROOT);
+    if (hasRemote()) git(['push'], ROOT);
+    outbox({ id: m, renumbered: true });
+    console.log(`now number ${m}`);
   },
 
   list(status) {

@@ -83,8 +83,8 @@ More standards that I propose: secret and PII scan (gitleaks, with custom PII ru
 
 I propose the `frontend-design` skill as the main anti-slop skill, with `emil-design-eng` for motion. `init-harness` also writes a palette from the app description, and a banned-pattern list (`standards/design.md`).
 
-## Open points
+## Decisions
 
-- **"Ponytail" skill by Andrej Karpathy.** I could not verify a skill with this name. The harness uses the `karpathy-guidelines` skill (lean code, no overengineering). Tell me the correct name or source if you mean another skill.
-- **Tracker updates** need a connector in the Claude session. If it is not available, changes wait in `harness/.state/outbox.jsonl`.
-- **Backlog number races.** Two engineers who run `/feature` at the same moment can get the same number. The script pulls first and checks remote branches. `engineer-sync` resolves the rest.
+- **Coding skill.** The harness uses `karpathy-guidelines` (lean code, no overengineering). It does not use any "Ponytail" skill.
+- **Tracker updates** need a connector in the Claude session. If it is not available, changes wait in `harness/.state/outbox.jsonl`. The next sync sends them.
+- **Backlog number races.** Two engineers who run `/feature` at the same moment can get the same number. `harness.mjs new` pulls first and checks remote branches. If the push is rejected, it rebases and shifts the new backlog to the next free number. For other cases, `engineer-sync` uses `harness.mjs check` and `renumber`. The older backlog keeps its number.
