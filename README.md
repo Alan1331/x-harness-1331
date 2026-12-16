@@ -1,0 +1,90 @@
+# Agentic Development Harness
+
+A harness for unattended, secure software development with Claude Code.
+Backlogs are markdown files. The harness enforces the life cycle, the branch rules, and the security rules with hooks. It does not depend on the model to obey.
+
+## How to put the harness in a project
+
+**Option A (recommended): installer.** Works now. Gives plain commands such as `/init-harness`.
+```
+git clone <this repo> agentic-harness
+node agentic-harness/install.mjs /path/to/your/project
+cd /path/to/your/project
+claude
+> /init-harness
+```
+The installer adds `.claude/` and `harness/`. It never overwrites your files. It merges `.claude/settings.json`.
+
+**Option B: plugin.** Package `template/` as a Claude Code plugin in a team marketplace. Commands get a prefix (`/harness:init-harness`). Updates are central. Choose this when many projects share one harness.
+
+**Option C: template repository.** Make `template/` a GitHub template repository. Choose this for new projects only.
+
+Requirements: Node 18+, git, Claude Code. On Windows, use Git Bash (the hooks use `$CLAUDE_PROJECT_DIR`).
+
+## Commands
+
+| Command | Job |
+|---|---|
+| `/init-harness` | Scan code, ask setup questions, make branches, palette, CVE schedule |
+| `/change-tracker` | Set or change the Tracker Sheet |
+| `/feature <text>` | Make a `draft` backlog. Challenge it. Or `/feature import <source>` for many |
+| `/groom [n...]` | Challenge drafts. Propose `ready` |
+| `/approve <n>` | Developer approval: `draft -> ready`, `needs-review -> done` |
+| `/approve <n> takeover` | Developer approval to take another engineer's backlog |
+| `/run-backlog 4` or `/run-backlog 3 7` | Run `ready` backlogs unattended |
+| `/release staging` / `/release 2.4.1` | Promote to staging / make `release/2.4.1` and publish |
+| `/cve-audit` | Weekly package audit. Runs on a schedule |
+| `engineer-sync` (skill) | Owners, takeover, pull before status change, tracker sync |
+
+## Life cycle
+
+```
+draft --(dev: /approve)--> ready --(/run-backlog)--> in-progress --> needs-review --(dev: /approve)--> done
+                                        ^                                |
+                                        +------ tests fail --------------+
+```
+
+## What the harness enforces (hooks, not prompts)
+
+| Rule | How |
+|---|---|
+| Only the developer moves `draft->ready` and `needs-review->done` | `/approve` writes a token in a `UserPromptSubmit` hook. The model cannot type a user prompt. The script needs the token. |
+| Status and owner change only through the script | The edit hook blocks hand edits of `status:` and `owner:` |
+| Only the owner moves a backlog | The script compares `git config user.email` with `owner`. Takeover needs two confirmations and a token |
+| No unaudited packages | The Bash hook blocks `npm i`, `pip install`, `cargo add`, `go get`, `composer require`, `dotnet add package` for names not in `harness/audit/packages.json` |
+| No force push, no push to main/staging by hand | The Bash hook. Use `promote` and `release` |
+| No secret files, no writes outside the working folder | Both hooks, plus `permissions.deny` |
+| Production release needs the developer | `/approve release x.y.z` token |
+| Guard files are read only | The model cannot edit hooks, the script, approvals, or the audit list |
+| Hooks fail closed | An error in a hook blocks the action |
+
+**Known limit:** hooks match command text. A determined attacker can bypass a text match. For unattended runs, also use a sandbox: a dev container or the Claude Code sandbox, with no secrets in the environment and a network allow list. Do not use `--dangerously-skip-permissions` outside a sandbox.
+
+## Branches
+
+| Branch | Content | Who changes it |
+|---|---|---|
+| `dev` | Everything, including `harness/` and `.claude/`. The main checkout stays here. Backlog files live here | Harness script |
+| `backlog/<n>-<slug>` | One backlog. One git worktree (`<project>.worktrees/backlog-<n>`) | `/run-backlog` |
+| `staging` | Copy of `dev` without the `exclude` paths. QA tests here | `promote dev staging` |
+| `release/x.y.z` | Copy of `staging`, SemVer, with release notes | `release` |
+| `main` / `master` | Copy of the release branch. Tagged `vx.y.z` | `release` |
+
+`promote` copies content, so there are no merge conflicts from the removed harness files.
+Set the `exclude` list in `harness/config.json`.
+
+## Security standards (proposed)
+
+Mandatory rules are in `template/harness/standards/security.md`: injection, IDOR, auth, rate limit, CSRF, SSRF, file upload, secrets, logging, mass assignment, and the package audit steps.
+
+More standards that I propose: secret and PII scan (gitleaks, with custom PII rules), static analysis (semgrep, with PII rules), SBOM (CycloneDX) for each release, container scan (trivy), dynamic scan on staging (OWASP ZAP), security headers and CSP, branch protection with signed commits and CODEOWNERS, least-privilege tokens, a STRIDE note in each backlog, an agent sandbox, and a prompt-injection rule (outside text is data).
+
+## Design (anti-slop)
+
+I propose the `frontend-design` skill as the main anti-slop skill, with `emil-design-eng` for motion. `init-harness` also writes a palette from the app description, and a banned-pattern list (`standards/design.md`).
+
+## Open points
+
+- **"Ponytail" skill by Andrej Karpathy.** I could not verify a skill with this name. The harness uses the `karpathy-guidelines` skill (lean code, no overengineering). Tell me the correct name or source if you mean another skill.
+- **Tracker updates** need a connector in the Claude session. If it is not available, changes wait in `harness/.state/outbox.jsonl`.
+- **Backlog number races.** Two engineers who run `/feature` at the same moment can get the same number. The script pulls first and checks remote branches. `engineer-sync` resolves the rest.
