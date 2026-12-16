@@ -15,6 +15,13 @@ claude
 ```
 The installer adds `.claude/` and `harness/`. It never overwrites your files. It merges `.claude/settings.json`.
 
+**Update a project to the latest harness.** Run this yourself in a terminal (the hooks stop the model from changing guard files):
+```
+node agentic-harness/update.mjs /path/to/your/project           # dry run: lists changes
+node agentic-harness/update.mjs /path/to/your/project --apply   # pull the harness repo, then write the files
+```
+It runs `git pull --ff-only` in the harness clone (`--no-pull` skips it), then adds or replaces harness files and merges `.claude/settings.json`. It never touches `harness/backlog/`, `harness/config.json`, `harness/audit/`, or `harness/standards/design.md`. It records the version in `harness/.harness-version`. Local edits to harness-owned files are overwritten, so review `git diff` and commit.
+
 **Option B: plugin.** Package `template/` as a Claude Code plugin in a team marketplace. Commands get a prefix (`/harness:init-harness`). Updates are central. Choose this when many projects share one harness.
 
 **Option C: template repository.** Make `template/` a GitHub template repository. Choose this for new projects only.
@@ -28,8 +35,9 @@ Requirements: Node 18+, git, Claude Code. On Windows, use Git Bash (the hooks us
 | `/init-harness` | Scan code, ask setup questions, make branches, palette, CVE schedule |
 | `/change-tracker` | Set or change the Tracker Sheet |
 | `/feature <text>` | Make a `draft` backlog. Challenge it. Or `/feature import <source>` for many |
+| `/backlog-list [status]` | List backlogs with their details (read only) |
 | `/groom [n...]` | Challenge drafts. Propose `ready` |
-| `/approve <n>` | Developer approval: `draft -> ready`, `needs-review -> done` |
+| `/approve <n> [<n>...]` | Developer approval: `draft -> ready`, `needs-review -> done`. Accepts many numbers: `/approve 3 4 5` |
 | `/approve <n> takeover` | Developer approval to take another engineer's backlog |
 | `/run-backlog 4` or `/run-backlog 3 7` | Run `ready` backlogs unattended |
 | `/release staging` / `/release 2.4.1` | Promote to staging / make `release/2.4.1` and publish |

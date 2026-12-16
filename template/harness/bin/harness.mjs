@@ -36,6 +36,7 @@ const find = (n) => {
   return f ? path.join(BL, f) : die(`backlog ${n} not found`);
 };
 const field = (t, k) => ((t.match(new RegExp(`^${k}:[ \\t]*(.*)$`, 'm')) || [])[1] || '').trim();
+const section = (t, name) => (t.match(new RegExp('^## ' + name + '[^\\n]*\\n([\\s\\S]*?)(?=^## |$(?![\\s\\S]))', 'm')) || [])[1] || '';
 const setField = (t, k, v) => t.replace(new RegExp(`^${k}:.*$`, 'm'), `${k}: ${v}`);
 
 // ---- git sync ------------------------------------------------------------
@@ -150,11 +151,23 @@ const cmd = {
     console.log(`now number ${m}`);
   },
 
-  list(status) {
+  // list [status] [--detail]. With --detail, print the main facts of each backlog.
+  list(...args) {
+    const detail = args.includes('--detail'), status = args.find((a) => !a.startsWith('--'));
     for (const f of files().sort()) {
       const t = read(path.join(BL, f));
       if (status && field(t, 'status') !== status) continue;
-      console.log([field(t, 'id'), field(t, 'status'), field(t, 'owner') || '-', field(t, 'title')].join(' | '));
+      const head = [field(t, 'id'), field(t, 'status'), field(t, 'owner') || '-', field(t, 'title')].join(' | ');
+      if (!detail) { console.log(head); continue; }
+      const items = (name) => (section(t, name).match(/^\s*(?:[-*]|\d+\.)\s+\S.*$/gm) || []).filter((l) => !/^\s*-\s+None\s*$/i.test(l));
+      const rows = (section(t, 'Test cases').match(/^\s*\|?\s*[A-Za-z]+-?\d+/gm) || []).length;
+      const reqs = section(t, 'Requirements').split(/\r?\n/).map((l) => l.trim()).filter((l) => l && !l.startsWith('<!--'));
+      console.log(head);
+      console.log(`  branch: ${field(t, 'branch')} | created: ${field(t, 'created')} | updated: ${field(t, 'updated')}`);
+      console.log(`  review: ${field(t, 'review') || '-'} | tracker_row: ${field(t, 'tracker_row') || '-'}`);
+      console.log(`  requirements: ${reqs.length} | open assumptions: ${items('Open assumptions').length} | test cases: ${rows}`);
+      reqs.forEach((r) => console.log(`    - ${r.replace(/^[-*]\s*/, '')}`));
+      console.log('');
     }
   },
 
@@ -320,23 +333,21 @@ cmd['hook-edit'] = () => {
 
 cmd['hook-prompt'] = () => {
   const p = stdin().prompt || '';
-  const m = p.match(/^\s*\/(?:\w+:)?approve\s+(release\s+(\d+\.\d+\.\d+)|(\d+)(\s+takeover)?)\s*$/m);
+  // /approve <n> [<n> ...] [takeover]  or  /approve release <x.y.z>. Numbers may be split by spaces or commas.
+  const m = p.match(/^\s*\/(?:\w+:)?approve[ \t]+(release[ \t]+(\d+\.\d+\.\d+)|(\d+(?:[ \t,]+\d+)*)([ \t]+takeover)?)[ \t]*\r?$/m);
   if (!m) return;
-  let key, note;
-  if (m[2]) key = `release.${m[2]}`;
-  else {
-    const n = Number(m[3]);
+  const keys = [], notes = [];
+  if (m[2]) keys.push(`release.${m[2]}`);
+  else for (const n of [...new Set(m[3].split(/[ \t,]+/).map(Number))]) {
     const f = files().find((x) => parseInt(x, 10) === n);
     const st = f && field(read(path.join(BL, f)), 'status');
-    key = m[4] ? `${n}.takeover` : st === 'draft' ? `${n}.ready` : st === 'needs-review' ? `${n}.done` : null;
-    if (!key) note = `Backlog ${n} is not in "draft" or "needs-review". No approval is recorded.`;
+    const key = m[4] ? `${n}.takeover` : st === 'draft' ? `${n}.ready` : st === 'needs-review' ? `${n}.done` : null;
+    if (key) keys.push(key); else notes.push(`Backlog ${n} is not in "draft" or "needs-review". No approval is recorded for it.`);
   }
-  if (key) {
-    fs.mkdirSync(path.join(STATE, 'approvals'), { recursive: true });
-    fs.writeFileSync(tokenFile(key), JSON.stringify({ email: me(), ts: Date.now() }));
-    note = `The developer approved "${key}". Run the matching harness command now.`;
-  }
-  console.log(JSON.stringify({ hookSpecificOutput: { hookEventName: 'UserPromptSubmit', additionalContext: note } }));
+  if (keys.length) fs.mkdirSync(path.join(STATE, 'approvals'), { recursive: true });
+  for (const key of keys) fs.writeFileSync(tokenFile(key), JSON.stringify({ email: me(), ts: Date.now() }));
+  if (keys.length) notes.unshift(`The developer approved: ${keys.map((k) => `"${k}"`).join(', ')}. Run the matching harness command for each one now.`);
+  console.log(JSON.stringify({ hookSpecificOutput: { hookEventName: 'UserPromptSubmit', additionalContext: notes.join(' ') } }));
 };
 
 const [name, ...args] = process.argv.slice(2);
