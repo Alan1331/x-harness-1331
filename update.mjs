@@ -65,5 +65,10 @@ for (const t of todo) {
   if (t.merged) fs.writeFileSync(t.out, t.merged); else fs.copyFileSync(t.f, t.out);
 }
 fs.writeFileSync(vfile, version + '\n');
+if (!fs.existsSync(path.join(dst, 'graphify-out', 'graph.json'))) {
+  console.log('\nWARNING: graphify is required now. Glob and Grep are blocked until the graph exists.');
+  console.log('In the project run: uv tool install graphifyy, then: graphify install --project');
+  console.log('Then in Claude Code: node harness/bin/harness.mjs graph-build start, then /graphify ., then node harness/bin/harness.mjs graph-build stop.');
+}
 console.log(`\nDone. ${todo.length} file(s) changed. Review with "git diff" in the project, then commit.`);
 if (todo.some((t) => t.rel === 'harness/CLAUDE.harness.md')) console.log('CLAUDE.harness.md changed. Update the harness section in the project CLAUDE.md to match.');

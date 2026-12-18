@@ -20,6 +20,25 @@ const me = () => git(['config', 'user.email']);
 const today = () => new Date().toISOString().slice(0, 10);
 const read = (p) => fs.readFileSync(p, 'utf8');
 
+// ---- model settings and graphify -----------------------------------------
+const CFG = path.join(ROOT, 'harness', 'config.json');
+const ROLES = ['planner', 'executor', 'tester', 'reviewer'];
+const EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'];
+const MODEL_DEFAULTS = {
+  planner: { model: 'claude-opus-5-5', effort: 'medium' },
+  executor: { model: 'claude-sonnet-5-5', effort: 'high' },
+  tester: { model: 'claude-sonnet-5-5', effort: 'high' },
+  reviewer: { model: 'claude-opus-5-5', effort: 'medium' },
+};
+// Settings in config.json override the defaults. Old projects with no "models" key use the defaults.
+const models = () => {
+  const set = fs.existsSync(CFG) ? JSON.parse(read(CFG)).models || {} : {};
+  return Object.fromEntries(ROLES.map((r) => [r, { ...MODEL_DEFAULTS[r], ...set[r] }]));
+};
+const BUILD = path.join(STATE, 'graph-building'); // marker: graphify is building the graph. The search hook allows Glob and Grep for 30 minutes.
+// The graph is in the checkout of the caller, or in the main checkout (worktrees may not have it).
+const graphFile = (cwd) => [cwd, ROOT].filter(Boolean).map((d) => path.join(d, 'graphify-out', 'graph.json')).find((p) => fs.existsSync(p));
+
 // ---- backlog files -------------------------------------------------------
 const FLOW = {
   draft: ['ready'],
@@ -242,6 +261,37 @@ const cmd = {
     fs.writeFileSync(AUDIT, JSON.stringify(db, null, 2) + '\n');
   },
 
+  // Show all model settings, or print one role as "<model> <effort>".
+  models() { for (const [r, v] of Object.entries(models())) console.log(`${r.padEnd(9)} ${v.model} | ${v.effort}`); },
+  model(role) {
+    if (!ROLES.includes(role)) die(`usage: model <${ROLES.join('|')}>`);
+    const v = models()[role]; console.log(`${v.model} ${v.effort}`);
+  },
+  'models-set'(role, model, effort) {
+    if (!ROLES.includes(role) || !model || !EFFORTS.includes(effort)) die(`usage: models-set <${ROLES.join('|')}> <model> <${EFFORTS.join('|')}>`);
+    onDev(); sync();
+    const c = JSON.parse(read(CFG));
+    (c.models ||= {})[role] = { model, effort };
+    fs.writeFileSync(CFG, JSON.stringify(c, null, 2) + '\n');
+    commitPush(CFG, `harness: ${role} model -> ${model} (${effort})`);
+    console.log(`${role}: ${model} | ${effort}`);
+  },
+
+  // Wrap the first /graphify run: the graph builder may need Glob and Grep before the graph exists.
+  'graph-build'(what) {
+    if (what === 'start') { fs.mkdirSync(STATE, { recursive: true }); fs.writeFileSync(BUILD, String(Date.now())); console.log('graph build started. Search hook is open for 30 minutes.'); }
+    else if (what === 'stop') { fs.rmSync(BUILD, { force: true }); console.log('graph build stopped.'); }
+    else die('usage: graph-build <start|stop>');
+  },
+
+  // Prints "ok", "stale", or "missing" for the graphify graph.
+  'graph-check'() {
+    const g = graphFile(process.cwd());
+    if (!g) { console.log('missing: run /graphify . and then read graphify-out/GRAPH_REPORT.md'); return; }
+    const commit = Number(tryGit(['log', '-1', '--format=%ct'], ROOT) || 0) * 1000;
+    console.log(fs.statSync(g).mtimeMs < commit ? `stale: ${g} is older than the last commit. Run /graphify . again.` : `ok: ${g}`);
+  },
+
   outbox() { const p = path.join(STATE, 'outbox.jsonl'); if (fs.existsSync(p)) process.stdout.write(read(p)); },
   'outbox-clear'() { fs.rmSync(path.join(STATE, 'outbox.jsonl'), { force: true }); },
 
@@ -309,6 +359,13 @@ cmd['hook-bash'] = () => {
       .map((a) => a.replace(/^(@?[^@=<>~^]+).*$/, '$1'));
     for (const name of names) if (!db[eco]?.[name]) deny(`Package "${name}" (${eco}) is not audited. Audit it, then run: node harness/bin/harness.mjs audit-add ${eco} ${name} <version> <evidence>`);
   }
+};
+
+// Search tools (Glob, Grep) need the graphify graph. Set "graphify": { "required": false } in config.json to turn this off.
+cmd['hook-search'] = () => {
+  if (!fs.existsSync(CFG) || JSON.parse(read(CFG)).graphify?.required === false) return;
+  if (fs.existsSync(BUILD) && Date.now() - Number(read(BUILD)) < 30 * 60e3) return;
+  if (!graphFile(stdin().cwd)) deny('Graphify is required. There is no graph. Run "node harness/bin/harness.mjs graph-build start", then /graphify ., then "graph-build stop". Read graphify-out/GRAPH_REPORT.md. Then search.');
 };
 
 cmd['hook-edit'] = () => {

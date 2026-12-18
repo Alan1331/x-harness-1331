@@ -28,6 +28,21 @@ It runs `git pull --ff-only` in the harness clone (`--no-pull` skips it), then a
 
 Requirements: Node 18+, git, Claude Code. On Windows, use Git Bash (the hooks use `$CLAUDE_PROJECT_DIR`).
 
+## Graphify and model settings
+
+**Graphify is required.** `/init-harness` checks that graphify is installed (`uv tool install graphifyy`, then `graphify install --project`) and builds the graph with `/graphify .`. A `PreToolUse` hook (`hook-search`) blocks Glob and Grep when `graphify-out/graph.json` does not exist. RULES.md tells the model to read `graphify-out/GRAPH_REPORT.md` and use `graphify query/explain/path` first. To turn it off, set `"graphify": { "required": false }` in `harness/config.json`. `harness.mjs graph-build start|stop` opens the hook for 30 minutes while the first graph is built. `/init-harness` also runs `graphify hook install` so the graph rebuilds on commit. `harness.mjs graph-check` reports `ok`, `stale`, or `missing`.
+
+**Model settings.** `harness/config.json` has a `models` key. `/init-harness` asks for it. `/harness-settings` changes it.
+
+| Role | Does | Default |
+|---|---|---|
+| planner | makes backlogs, challenges requirements (`/feature`, `/groom`) | `claude-opus-5-5` / medium |
+| executor | writes code while `in-progress` | `claude-sonnet-5-5` / high |
+| tester | runs test cases while `needs-review` | `claude-sonnet-5-5` / high |
+| reviewer | writes the review artifact and test cases while `needs-review` | `claude-opus-5-5` / medium |
+
+Skills run each role in a subagent with that model and effort (`harness.mjs model <role>`). Projects with no `models` key use the defaults.
+
 ## Commands
 
 | Command | Job |
@@ -36,6 +51,7 @@ Requirements: Node 18+, git, Claude Code. On Windows, use Git Bash (the hooks us
 | `/change-tracker` | Set or change the Tracker Sheet |
 | `/feature <text>` | Make a `draft` backlog. Challenge it. Or `/feature import <source>` for many |
 | `/backlog-list [status]` | List backlogs with their details (read only) |
+| `/harness-settings [role model effort]` | Show or change the model and effort of the planner, executor, tester, and reviewer |
 | `/groom [n...]` | Challenge drafts. Propose `ready` |
 | `/approve <n> [<n>...]` | Developer approval: `draft -> ready`, `needs-review -> done`. Accepts many numbers: `/approve 3 4 5` |
 | `/approve <n> takeover` | Developer approval to take another engineer's backlog |

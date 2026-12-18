@@ -5,6 +5,7 @@
     ],
     "PreToolUse": [
       { "matcher": "Bash", "hooks": [{ "type": "command", "command": "node \"$CLAUDE_PROJECT_DIR/harness/bin/harness.mjs\" hook-bash" }] },
+      { "matcher": "Glob|Grep", "hooks": [{ "type": "command", "command": "node \"$CLAUDE_PROJECT_DIR/harness/bin/harness.mjs\" hook-search" }] },
       { "matcher": "Write|Edit|MultiEdit|NotebookEdit", "hooks": [{ "type": "command", "command": "node \"$CLAUDE_PROJECT_DIR/harness/bin/harness.mjs\" hook-edit" }] }
     ]
   },

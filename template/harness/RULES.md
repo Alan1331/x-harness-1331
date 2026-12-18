@@ -29,6 +29,17 @@ Read this file at the start of each session. These rules apply to all work in th
 - The developer approves with the `/approve <n>` command. You cannot approve for the developer.
 - A backlog in `done` is the ground truth. A newer backlog overrides it where they differ.
 
+## Graphify
+- This project uses graphify. The graph is in `graphify-out/` (`graph.json`, `GRAPH_REPORT.md`).
+- Before you search or read code, read `graphify-out/GRAPH_REPORT.md`. Use `graphify query "<question>"`, `graphify explain "<name>"`, and `graphify path "<a>" "<b>"` to find code. Then read only the files that you need.
+- The hook blocks Glob and Grep when there is no graph. If it blocks you, run `harness.mjs graph-build start`, then `/graphify .`, then `harness.mjs graph-build stop`.
+- Run `node harness/bin/harness.mjs graph-check` at the start of a run. If it says "stale" or "missing", build the graph the same way.
+
+## Models
+- Four roles have their own model and effort: planner, executor, tester, reviewer. See `harness.mjs models`. The developer changes them with `/harness-settings`.
+- A skill that does the work of a role runs it in a subagent with that model and effort. Get them with `node harness/bin/harness.mjs model <role>` (it prints `<model> <effort>`). Pass both to the Agent tool. If the tool does not accept a full model ID, use the family name (`opus`, `sonnet`, `haiku`).
+- Do not change the model settings yourself.
+
 ## Code
 - Use the karpathy-guidelines skill when you write or change code.
 - Write the minimum code that works. Keep it easy to read.

@@ -10,7 +10,7 @@ Follow `harness/RULES.md`. Use the engineer-sync skill before you start.
 
 ## One backlog: `/feature <requirement>`
 1. **Read context.** Read `harness/docs/codebase-map.md`. Search `harness/backlog/` for related backlogs. A backlog in `done` is ground truth. A newer requirement overrides it.
-2. **Challenge.** Compare the requirement with the existing software and the standards. Look for:
+2. **Challenge.** Run this analysis in a subagent with the **planner** model. Run `node harness/bin/harness.mjs model planner`; it prints `<model> <effort>`. Pass both to the Agent tool and ask it for the findings and questions only. You ask the developer and write the backlog. Read `graphify-out/GRAPH_REPORT.md` and use `graphify query` before you read code. Compare the requirement with the existing software and the standards. Look for:
    - conflict with a `done` backlog or with current code,
    - parts that are not possible or not safe,
    - missing details: users, roles, data, limits, errors, empty states,

@@ -9,7 +9,7 @@ argument-hint: [backlog numbers]   (no argument = all draft backlogs you own)
 Follow `harness/RULES.md`. Use the engineer-sync skill before you start.
 
 1. **Select.** Use the numbers given. If none, run `harness.mjs list draft` and take the backlogs that you own.
-2. **For each backlog**, check each point:
+2. **For each backlog**, check each point. Run this analysis in a subagent with the **planner** model. Run `node harness/bin/harness.mjs model planner`; it prints `<model> <effort>`. Pass both to the Agent tool and ask it for the findings and questions only. You ask the developer and write the backlog. Read `graphify-out/GRAPH_REPORT.md` and use `graphify query` before you read code.
    - The requirements are clear, testable, and not in conflict with `done` backlogs or the code.
    - The "Open assumptions" section says "None".
    - The implementation plan names the files and steps. A new engineer can follow it.
