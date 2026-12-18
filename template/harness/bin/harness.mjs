@@ -89,6 +89,13 @@ const useToken = (k, hint) => {
   if (t.email !== me() || Date.now() - t.ts > 7 * 864e5) die('approval is old or from another developer');
 };
 
+// Settings commands need the developer to type /harness-settings first. The hook writes the token. It lasts 1 hour and can be used many times.
+const needSettings = (slash = 'harness-settings') => {
+  const p = tokenFile(slash);
+  const t = fs.existsSync(p) ? JSON.parse(read(p)) : null;
+  if (!t || t.email !== me() || Date.now() - t.ts > 36e5) die(`the developer must type /${slash} first. Only the developer can do this.`);
+};
+
 const slugify = (s) => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40);
 const remoteMax = () => {
   const out = tryGit(['ls-remote', '--heads', 'origin', 'backlog/*'], ROOT) || '';
@@ -110,6 +117,29 @@ const renumber = (file) => {
 - ${today()} | ${me()} | renumbered ${old} -> ${n}
 `);
   return n;
+};
+
+// ---- merge after approval ------------------------------------------------
+// config.json: "merge": { "mode": "direct" | "pr" }. Default is "direct".
+const mergeMode = () => (fs.existsSync(CFG) && JSON.parse(read(CFG)).merge?.mode) || 'direct';
+// Runs when the developer approves needs-review -> done. Returns a one-line result.
+const fail = (m) => { throw new Error(m); }; // not die(): the caller must restore the approval
+const integrate = (n, branch, title) => {
+  const dev = cfg().branches.dev;
+  if (!branch || tryGit(['rev-parse', '--verify', branch], ROOT) === null) fail(`branch "${branch}" not found. Nothing to merge.`);
+  if (mergeMode() === 'pr') {
+    if (!hasRemote()) return 'warning: no remote. PR not created.';
+    try {
+      git(['push', '-u', 'origin', branch], ROOT);
+      const url = execFileSync('gh', ['pr', 'create', '--base', dev, '--head', branch, '--title', `backlog ${n}: ${title}`, '--body', `Approved by ${me()} with /approve ${n}.`], { cwd: ROOT, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
+      return `pull request: ${url}`;
+    } catch (e) { return `warning: PR not created (${(e.stderr || e.message).toString().trim()}). Run: gh pr create --base ${dev} --head ${branch}`; }
+  }
+  if (git(['status', '--porcelain', '--untracked-files=no'], ROOT)) fail('the main checkout has uncommitted changes. Commit or stash them, then approve again.');
+  try { git(['merge', '--no-ff', '-m', `backlog ${n}: merge ${branch}`, branch], ROOT); }
+  catch (e) { tryGit(['merge', '--abort'], ROOT); fail(`merge conflict. Merge "${dev}" into "${branch}" in the worktree, fix it, then approve again. ${(e.stderr || '').toString().trim()}`); }
+  tryGit(['worktree', 'remove', path.join(path.dirname(ROOT), `${path.basename(ROOT)}.worktrees`, `backlog-${n}`)], ROOT);
+  return `merged ${branch} into ${dev}`;
 };
 
 // ---- commands ------------------------------------------------------------
@@ -197,12 +227,18 @@ const cmd = {
     if (!FLOW[from]?.includes(to)) die(`cannot move "${from}" to "${to}". Allowed: ${(FLOW[from] || []).join(', ') || 'none'}`);
     if (owner && owner !== me()) die(`backlog ${n} belongs to ${owner}. Use engineer-sync to take it over.`);
     if (GATED.has(`${from}>${to}`)) useToken(`${n}.${to}`, `/approve ${n}`);
+    let merged = '';
+    if (to === 'done') {
+      try { merged = integrate(n, field(t, 'branch'), field(t, 'title')); }
+      catch (e) { fs.writeFileSync(tokenFile(`${n}.${to}`), JSON.stringify({ email: me(), ts: Date.now() })); throw e; } // keep the approval so the developer does not type it again
+    }
     if (to === 'in-progress' && !owner) t = setField(t, 'owner', me());
     t = setField(setField(t, 'status', to), 'updated', today());
     fs.writeFileSync(f, t.trimEnd() + `\n- ${today()} | ${me()} | ${from} -> ${to}\n`);
     commitPush(f, `backlog ${n}: ${from} -> ${to}`);
     outbox({ id: Number(n), status: to, owner: field(t, 'owner') });
     console.log(`backlog ${n}: ${from} -> ${to}`);
+    if (merged) console.log(merged);
   },
 
   note(n, text) {
@@ -269,12 +305,80 @@ const cmd = {
   },
   'models-set'(role, model, effort) {
     if (!ROLES.includes(role) || !model || !EFFORTS.includes(effort)) die(`usage: models-set <${ROLES.join('|')}> <model> <${EFFORTS.join('|')}>`);
-    onDev(); sync();
+    needSettings(); onDev(); sync();
     const c = JSON.parse(read(CFG));
     (c.models ||= {})[role] = { model, effort };
     fs.writeFileSync(CFG, JSON.stringify(c, null, 2) + '\n');
     commitPush(CFG, `harness: ${role} model -> ${model} (${effort})`);
     console.log(`${role}: ${model} | ${effort}`);
+  },
+
+  'merge-set'(mode) {
+    if (!['direct', 'pr'].includes(mode)) die('usage: merge-set <direct|pr>');
+    needSettings(); onDev(); sync();
+    const c = JSON.parse(read(CFG));
+    c.merge = { mode };
+    fs.writeFileSync(CFG, JSON.stringify(c, null, 2) + '\n');
+    commitPush(CFG, `harness: merge mode -> ${mode}`);
+    console.log(`merge mode: ${mode}`);
+  },
+  // Show config.json.
+  config() { console.log(JSON.stringify(JSON.parse(read(CFG)), null, 2)); },
+  // Change a choice that /init-harness made. Models and merge mode have their own commands.
+  'config-set'(key, ...rest) {
+    const value = rest.join(' ');
+    const KEYS = ['tests.command', 'tests.coverage', 'graphify.required', 'exclude', 'branches.dev', 'branches.staging', 'branches.prod'];
+    if (!KEYS.includes(key) || !value) die(`usage: config-set <${KEYS.join('|')}> <value>. For exclude, give a comma list.`);
+    needSettings(); onDev(); sync();
+    const c = JSON.parse(read(CFG));
+    if (key === 'tests.command') (c.tests ||= {}).command = value;
+    else if (key === 'tests.coverage') {
+      const n = Number(value); if (!(n >= 0 && n <= 100)) die('coverage must be a number from 0 to 100');
+      (c.tests ||= {}).coverage = n;
+    } else if (key === 'graphify.required') {
+      if (!['true', 'false'].includes(value)) die('value must be true or false');
+      (c.graphify ||= {}).required = value === 'true';
+    } else if (key === 'exclude') c.exclude = value.split(',').map((x) => x.trim()).filter(Boolean);
+    else {
+      if (tryGit(['rev-parse', '--verify', value], ROOT) === null) die(`git branch "${value}" does not exist. Make or rename the git branch first.`);
+      c.branches[key.split('.')[1]] = value;
+    }
+    fs.writeFileSync(CFG, JSON.stringify(c, null, 2) + '\n');
+    commitPush(CFG, `harness: set ${key}`);
+    console.log(`${key} = ${value}`);
+  },
+  'merge-mode'() { console.log(mergeMode()); },
+
+  // Update the harness files of this project from the harness repo. Dry run unless --apply.
+  // The source is a git URL or a local clone. It is saved in harness/.harness-source.
+  update(...a) {
+    needSettings('harness-update');
+    const apply = a.includes('--apply'), si = a.indexOf('--source');
+    const SRC = path.join(ROOT, 'harness', '.harness-source');
+    const saved = fs.existsSync(SRC) ? read(SRC).trim() : '';
+    const source = (si >= 0 ? a[si + 1] : saved) || die('no harness source is saved. The developer must give one: update --source <git-url-or-local-clone-path>');
+    if (si >= 0 && saved && saved !== source) die(`the saved source is ${saved}. To change it, the developer edits harness/.harness-source by hand.`);
+    if (!/^https:\/\//.test(source) && !fs.existsSync(path.join(source, 'update.mjs'))) die('the source must be an https git URL or a local clone that has update.mjs');
+    onDev();
+    if (apply && git(['status', '--porcelain', '--untracked-files=no'], ROOT)) die('the main checkout has uncommitted changes. Commit or stash them first.');
+    let dir = source, tmp = null;
+    if (/^https:\/\//.test(source)) { // fresh shallow clone, so there is no local clone to keep current
+      tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'harness-src-'));
+      git(['clone', '--depth', '1', source, tmp]);
+      dir = tmp;
+    }
+    try {
+      const flags = [...(apply ? ['--apply'] : []), ...(tmp ? ['--no-pull'] : [])];
+      execFileSync(process.execPath, [path.join(dir, 'update.mjs'), ROOT, ...flags], { stdio: 'inherit' });
+    } finally { if (tmp) fs.rmSync(tmp, { recursive: true, force: true }); }
+    if (!apply) return;
+    if (!saved && /^https:\/\//.test(source)) fs.writeFileSync(SRC, source + '\n'); // a local path differs on each machine, so do not save it
+    git(['add', '-A', '--', '.claude', 'harness'], ROOT);
+    if (git(['status', '--porcelain', '--untracked-files=no'], ROOT)) {
+      git(['commit', '-m', 'chore: update harness'], ROOT);
+      if (hasRemote()) { try { git(['push'], ROOT); } catch { console.error('warning: push failed. Run engineer-sync.'); } }
+      console.log('committed: chore: update harness');
+    }
   },
 
   // Wrap the first /graphify run: the graph builder may need Glob and Grep before the graph exists.
@@ -390,6 +494,13 @@ cmd['hook-edit'] = () => {
 
 cmd['hook-prompt'] = () => {
   const p = stdin().prompt || '';
+  const slash = ['harness-settings', 'harness-update'].find((c) => new RegExp('^\\s*\\/(?:\\w+:)?' + c + '\\b', 'm').test(p));
+  if (slash) {
+    fs.mkdirSync(path.join(STATE, 'approvals'), { recursive: true });
+    fs.writeFileSync(tokenFile(slash), JSON.stringify({ email: me(), ts: Date.now() }));
+    console.log(JSON.stringify({ hookSpecificOutput: { hookEventName: 'UserPromptSubmit', additionalContext: `The developer opened /${slash}. Its commands work for 1 hour.` } }));
+    return;
+  }
   // /approve <n> [<n> ...] [takeover]  or  /approve release <x.y.z>. Numbers may be split by spaces or commas.
   const m = p.match(/^\s*\/(?:\w+:)?approve[ \t]+(release[ \t]+(\d+\.\d+\.\d+)|(\d+(?:[ \t,]+\d+)*)([ \t]+takeover)?)[ \t]*\r?$/m);
   if (!m) return;

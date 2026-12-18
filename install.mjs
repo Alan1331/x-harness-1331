@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // Usage: node install.mjs <project-dir>
 // Copies the harness into a project. It never overwrites a file that exists, except it merges .claude/settings.json.
+import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -28,4 +29,9 @@ for (const f of walk(src)) {
   else { fs.copyFileSync(f, out); console.log('added   ' + rel); }
 }
 fs.copyFileSync(path.join(src, 'CLAUDE.harness.md'), path.join(dst, 'harness', 'CLAUDE.harness.md'));
+// Remember where the harness came from, so /harness-update can fetch updates. Only a git URL is saved: a local path differs on each machine.
+try {
+  const url = execFileSync('git', ['remote', 'get-url', 'origin'], { cwd: path.dirname(src), encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
+  if (/^https:\/\//.test(url)) fs.writeFileSync(path.join(dst, 'harness', '.harness-source'), url + '\n');
+} catch {}
 console.log('\nDone. Open Claude Code in the project and run /init-harness.');

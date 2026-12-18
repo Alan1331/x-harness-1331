@@ -51,6 +51,7 @@ Use AskUserQuestion. Ask these questions in one or two rounds:
    - **tester** (runs test cases while `needs-review`): `claude-sonnet-5-5`, `high`.
    - **reviewer** (writes the review artifact and test cases while `needs-review`): `claude-opus-5-5`, `medium`.
    The developer can change them later with `/harness-settings`.
+8. The merge mode. When the developer approves `done`, should the harness merge the backlog branch into `dev` directly (default), or open a pull request? A pull request needs the `gh` CLI and a remote.
 
 ## 5. Write the config
 Write `harness/config.json`. Put the developer answers for the models in `models`:
@@ -61,6 +62,7 @@ Write `harness/config.json`. Put the developer answers for the models in `models
   "tests": { "command": "<command>", "coverage": 80 },
   "tracker": null,
   "graphify": { "required": true },
+  "merge": { "mode": "direct" },
   "models": {
     "planner":  { "model": "claude-opus-5-5",   "effort": "medium" },
     "executor": { "model": "claude-sonnet-5-5", "effort": "high" },
