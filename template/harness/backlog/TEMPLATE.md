@@ -1,6 +1,7 @@
 ---
 id: {{id}}
 title: {{title}}
+type: {{type}}
 status: draft
 owner: {{owner}}
 branch: {{branch}}
@@ -24,6 +25,13 @@ tracker_row:
 
 ## Implementation plan
 <!-- Numbered steps. Name the files and modules that change. -->
+
+## Decomposition check
+<!-- One answer for each line. Write "n/a: <reason>" only with a reason. /groom fails an empty line. -->
+- Blocking first steps:
+- Independent workstreams:
+- Shared mutable state:
+- Smallest safe decomposition:
 
 ## Threat note (STRIDE)
 <!-- One line for each letter. Write the threat and the defense. Write "N/A: <reason>" if it does not apply. -->

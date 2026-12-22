@@ -46,12 +46,13 @@ Use AskUserQuestion. Ask these questions in one or two rounds:
 5. A short description of the app, the users, and the mood of the brand. You need it for the color palette.
 6. Which privacy laws apply (for example GDPR, UU PDP, CCPA, none), and what default retention period to use. Write the answers in `harness/docs/codebase-map.md` under "Risks".
 7. The model settings. Show the defaults and ask if the developer wants to change any. Ask for the model and the effort of each role (effort: low, medium, high, xhigh, max):
-   - **planner** (makes backlogs, challenges requirements): `claude-opus-5-5`, `medium`.
-   - **executor** (writes code while `in-progress`): `claude-sonnet-5-5`, `high`.
-   - **tester** (runs test cases while `needs-review`): `claude-sonnet-5-5`, `high`.
-   - **reviewer** (writes the review artifact and test cases while `needs-review`): `claude-opus-5-5`, `medium`.
+   - **planner** (makes backlogs, challenges requirements): `claude-opus-5-6`, `medium`.
+   - **executor** (writes code while `in-progress`): `claude-sonnet-5-6`, `high`.
+   - **tester** (runs test cases while `needs-review`): `claude-sonnet-5-6`, `high`.
+   - **reviewer** (writes the review artifact and test cases while `needs-review`): `claude-opus-5-6`, `medium`.
    The developer can change them later with `/harness-settings`.
-8. The merge mode. When the developer approves `done`, should the harness merge the backlog branch into `dev` directly (default), or open a pull request? A pull request needs the `gh` CLI and a remote.
+8. The adversarial review. A second model tries to break each diff during `needs-review`. It is off by default because it costs extra tokens. Ask if the developer wants it on, and which model and effort (default `claude-opus-5-6`, `high`).
+9. The merge mode. When the developer approves `done`, should the harness merge the backlog branch into `dev` directly (default), or open a pull request? A pull request needs the `gh` CLI and a remote.
 
 ## 5. Write the config
 Write `harness/config.json`. Put the developer answers for the models in `models`:
@@ -63,11 +64,13 @@ Write `harness/config.json`. Put the developer answers for the models in `models
   "tracker": null,
   "graphify": { "required": true },
   "merge": { "mode": "direct" },
+  "adversary": { "enabled": false },
   "models": {
-    "planner":  { "model": "claude-opus-5-5",   "effort": "medium" },
-    "executor": { "model": "claude-sonnet-5-5", "effort": "high" },
-    "tester":   { "model": "claude-sonnet-5-5", "effort": "high" },
-    "reviewer": { "model": "claude-opus-5-5",   "effort": "medium" }
+    "planner":  { "model": "claude-opus-5-6",   "effort": "medium" },
+    "executor": { "model": "claude-sonnet-5-6", "effort": "high" },
+    "tester":   { "model": "claude-sonnet-5-6", "effort": "high" },
+    "reviewer": { "model": "claude-opus-5-6",   "effort": "medium" },
+    "adversary": { "model": "claude-opus-5-6",  "effort": "high" }
   }
 }
 ```

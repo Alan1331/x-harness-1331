@@ -17,8 +17,9 @@ If the developer gave arguments, use them. If not, ask with AskUserQuestion whic
 
 | Setting | Command | Notes |
 |---|---|---|
-| Model and effort of a role | `harness.mjs models-set <role> <model> <effort>` | Roles: **planner** (makes backlogs, challenges requirements; default `claude-opus-5-5` / `medium`), **executor** (codes while `in-progress`; default `claude-sonnet-5-5` / `high`), **tester** (runs test cases while `needs-review`; default `claude-sonnet-5-5` / `high`), **reviewer** (writes review artifact and test cases while `needs-review`; default `claude-opus-5-5` / `medium`). Effort: `low`, `medium`, `high`, `xhigh`, `max`. |
+| Model and effort of a role | `harness.mjs models-set <role> <model> <effort>` | Roles: **adversary** (optional: tries to break the diff during `needs-review`; default `claude-opus-5-6` / `high`; turn it on with `config-set adversary.enabled true`), **planner** (makes backlogs, challenges requirements; default `claude-opus-5-6` / `medium`), **executor** (codes while `in-progress`; default `claude-sonnet-5-6` / `high`), **tester** (runs test cases while `needs-review`; default `claude-sonnet-5-6` / `high`), **reviewer** (writes review artifact and test cases while `needs-review`; default `claude-opus-5-6` / `medium`). Effort: `low`, `medium`, `high`, `xhigh`, `max`. |
 | Merge mode | `harness.mjs merge-set <direct\|pr>` | `direct` (default): merge the backlog branch into `dev` on `/approve`. `pr`: push the branch and open a pull request. Needs `gh` and a remote. |
+| Adversarial review | `harness.mjs config-set adversary.enabled <true\|false>` | Off by default. It costs extra tokens on each backlog. |
 | Test command | `harness.mjs config-set tests.command <command>` | |
 | Coverage target | `harness.mjs config-set tests.coverage <0-100>` | |
 | Graphify enforcement | `harness.mjs config-set graphify.required <true\|false>` | Say that `false` makes the harness weaker. |

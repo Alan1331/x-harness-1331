@@ -17,15 +17,17 @@ Follow `harness/RULES.md`. Use the engineer-sync skill before you start.
    - security risks: injection, IDOR, auth, rate limit, secrets, new packages,
    - parts that are too large (offer to split).
 3. **Ask.** Use AskUserQuestion. Ask about each assumption and each decision. Offer your recommendation as the first option. Do not guess an answer.
-4. **Create.** Run `node harness/bin/harness.mjs new "<title>"`. Then fill the file with Edit:
+4. **Type.** Ask which type it is, with AskUserQuestion: `feature` (adds behavior), `bug` (fixes a defect), or `refactor` (changes structure, not behavior). Offer your guess first. The type sets the playbook that `/run-backlog` follows (`harness/playbooks/<type>.md`).
+5. **Create.** Run `node harness/bin/harness.mjs new "<title>" --type <type>`. Then fill the file with Edit:
    - Requirements, Decisions (with date), Open assumptions, Implementation plan, Test cases.
+   - Decomposition check: answer each of the four lines (blocking first steps, independent workstreams, shared mutable state, smallest safe decomposition). Write `n/a: <reason>` only with a reason. For a `bug`, the requirements must name the symptom and the surface where it shows. For a `refactor`, name the behavior that must not change and how to pin it.
    - Threat note (STRIDE): write one line for each letter with the threat and the defense. Ask the developer about each threat that has no clear defense. Write "N/A: <reason>" only with a reason.
    - PII map: list each personal data field and fill the columns. Ask the developer for the purpose, the retention period, the privacy law, and any third party. Do not guess them. Write "No PII" only if you checked.
    - Security checklist: remove items that do not apply, and say why.
    - Do not edit `status` or `owner`.
-5. **Open assumptions.** If the developer does not answer a question, write it in "Open assumptions". Write it clearly. Do not hide it.
-6. **Sync.** Update the tracker (see `change-tracker`, "How to sync later").
-7. **Report.** Tell the developer: the backlog number, the open assumptions, and the next step (`/groom <n>` or `/approve <n>`).
+6. **Open assumptions.** If the developer does not answer a question, write it in "Open assumptions". Write it clearly. Do not hide it.
+7. **Sync.** Update the tracker (see `change-tracker`, "How to sync later").
+8. **Report.** Tell the developer: the backlog number, the open assumptions, and the next step (`/groom <n>` or `/approve <n>`).
    If no assumptions are open, you can propose "ready". The developer must run `/approve <n>`.
 
 ## Many backlogs: `/feature import <source> [update ...]`

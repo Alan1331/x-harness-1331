@@ -19,8 +19,11 @@ Follow `harness/RULES.md`. Use the engineer-sync skill before you start.
    - Each requirement has at least one test case.
    - New packages are named and audited (see `harness/standards/security.md`).
    - The size is right. Offer to split a large backlog.
+   - The decomposition check has an answer on each of its four lines, or `n/a: <reason>`. An empty line, or an n/a with no reason, fails the backlog.
+   - The type (`feature`, `bug`, `refactor`) is set and fits the requirements. A `bug` names the symptom and the surface. A `refactor` names the behavior that stays the same and how to pin it.
 3. **Ask.** Use AskUserQuestion for each gap. Put the answers in the backlog (Decisions with date). Remove each open assumption that is answered.
 4. **Propose.** If all checks pass, show a short summary for each backlog: title, scope in one sentence, risks, and test count. Say: "Type /approve <n> to move it to ready."
 5. If a check fails and the developer cannot answer, keep the backlog in `draft`. List what is missing.
+6. Run `node harness/bin/harness.mjs lint <n>` for each backlog. It checks the decomposition lines, the open assumptions, the test cases, and the type. A backlog that fails `lint` stays in `draft`. List each problem.
 6. Never move a backlog to `ready` yourself. Only `/approve` allows it.
 7. Sync the tracker.

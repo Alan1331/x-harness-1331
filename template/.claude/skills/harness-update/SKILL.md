@@ -17,5 +17,6 @@ The update replaces harness files: `harness/bin`, skills, `RULES.md`, `security.
 5. **After.** Read the output and tell the developer:
    - If it prints a graphify warning, give the exact steps that it prints.
    - If `CLAUDE.harness.md` changed, update the harness section in `CLAUDE.md` to match. Show the difference first.
+   - If the project has backlogs from before this update, run `/backlog-upgrade`: it adds the `type` field and the decomposition check so the pstack playbooks apply.
    - Restart Claude Code so it loads the new skills and hooks.
 6. If a command fails, show the error. Do not edit harness files by hand.

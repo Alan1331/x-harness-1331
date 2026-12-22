@@ -40,12 +40,36 @@ Requirements: Node 18+, git, Claude Code. On Windows, use Git Bash (the hooks us
 
 | Role | Does | Default |
 |---|---|---|
-| planner | makes backlogs, challenges requirements (`/feature`, `/groom`) | `claude-opus-5-5` / medium |
-| executor | writes code while `in-progress` | `claude-sonnet-5-5` / high |
-| tester | runs test cases while `needs-review` | `claude-sonnet-5-5` / high |
-| reviewer | writes the review artifact and test cases while `needs-review` | `claude-opus-5-5` / medium |
+| planner | makes backlogs, challenges requirements (`/feature`, `/groom`) | `claude-opus-5-6` / medium |
+| executor | writes code while `in-progress` | `claude-sonnet-5-6` / high |
+| tester | runs test cases while `needs-review` | `claude-sonnet-5-6` / high |
+| reviewer | writes the review artifact and test cases while `needs-review` | `claude-opus-5-6` / medium |
 
 Skills run each role in a subagent with that model and effort (`harness.mjs model <role>`). Projects with no `models` key use the defaults.
+
+## Evidence, playbooks, and review (ideas from pstack)
+
+These ideas come from [pstack](https://github.com/cursor/plugins/tree/main/pstack) by poteto (MIT). Where `karpathy-guidelines` overlaps, `harness/standards/principles.md` (from pstack) wins.
+
+| Idea | What it does | Command |
+|---|---|---|
+| Decision log | Append-only TSV per backlog (`harness/logs/<n>.tsv`): ts, phase, decision, why, evidence, result. Hand edits are blocked. Committed at `needs-review` and `done`. | `log`, `log-show` |
+| Three verdicts | Each test case is `VERIFIED`, `NOT_VERIFIED`, or `INCONCLUSIVE`, with the surface it ran on. Only `VERIFIED` passes. `/run-backlog` will not propose `done` otherwise. `/approve` warns you. | `verdict`, `verdicts`, `verdict-check` |
+| Playbook per type | `type: feature\|bug\|refactor` in the backlog. `harness/playbooks/<type>.md` is the todo list for the run. Bug: repro first, failing repro committed before the fix. Refactor: pin behavior first, revert if reader load does not drop. | `new --type`, `playbook` |
+| Decomposition check | Four lines in each backlog. `/groom` and `lint` fail an empty line or an `n/a` with no reason. | `lint` |
+| Pause and resume | `/pause-backlog <n>` makes one `wip:` commit and a resume note. `/run-backlog <n>` resumes. | `pause`, `resume-info` |
+| PR format | In `pr` merge mode: title `type(scope): subject`, body of at most 40 lines with Why, What changed, Scope, Tradeoffs, Blast Radius, Verification. | `pr-preview` |
+| Adversarial review | Off by default (`config-set adversary.enabled true`). A fifth model role tries to break the diff. A finding stays only if a command proves it. | `adversary-enabled` |
+| Arena | `/arena <n>`: N candidates in separate worktrees, judged across models, best parts grafted. For contested designs only. | `arena-worktree`, `arena-clean` |
+| Review additions | The review artifact gets a type check, a smaller-diff check, an adversarial section, and an Attention section for open risks. | `standards/review-guideline.md` |
+
+## Hook health
+
+Every hook block and every hook crash is recorded in `harness/.state/hook-events.jsonl` (local only, not in git). The log holds no prompt text. Paths, emails, and long tokens are redacted.
+- `node harness/bin/harness.mjs doctor` runs a self-test: node, git, config, hook registration, and one run of each hook.
+- `node harness/bin/harness.mjs hooks-report [--days N]` summarizes failures and blocks as markdown to paste into an issue on the harness repo. `/hook-report` does both and asks you which repeated blocks were wrong.
+- A crash inside a hook exits with code 2, so the tool stays blocked (fail closed). The same now holds when git cannot find the project.
+- What the log cannot see: a hook that never starts (`node` missing, a wrong `$CLAUDE_PROJECT_DIR`). `doctor` checks registration and the script, and `/hooks` in Claude Code shows the rest.
 
 ## Commands
 
@@ -56,6 +80,17 @@ Skills run each role in a subagent with that model and effort (`harness.mjs mode
 | `/feature <text>` | Make a `draft` backlog. Challenge it. Or `/feature import <source>` for many |
 | `/backlog-list [status]` | List backlogs with their details (read only) |
 | `/harness-update [git-url]` | Pull the latest harness from the harness repo and update this project |
+| `/backlog-upgrade [n...]` | Add `type` and the decomposition section to old backlogs (run once after updating) |
+| `/lint-backlog <n>` | Fast check of decomposition, assumptions, test cases, type |
+| `/decision-log <n>` | Show the append-only decision log of a backlog |
+| `/verdicts <n>` | Show test verdicts: VERIFIED, NOT_VERIFIED, INCONCLUSIVE |
+| `/pr-preview <n>` | Show the PR title and body for `pr` merge mode. Opens nothing |
+| `/graph-status` | Check the graphify graph and how to build it |
+| `/doctor` | Self-test the hooks |
+| `/hooks-report [days]` | Failed and blocked hooks by rule, safe to paste into an issue |
+| `/hook-report [days]` | Run the hook self-test and make a shareable report of failed and blocked hooks |
+| `/pause-backlog <n> [reason]` | Stop a run cleanly with one wip commit and a resume note |
+| `/arena <n> [candidates]` | Compare N candidate implementations of one backlog |
 | `/harness-settings [setting value]` | Change settings from `/init-harness`: role models and effort, merge mode, test command, coverage, graphify, branch names, exclude list |
 | `/groom [n...]` | Challenge drafts. Propose `ready` |
 | `/approve <n> [<n>...]` | Developer approval: `draft -> ready`, `needs-review -> done`. Accepts many numbers: `/approve 3 4 5` |

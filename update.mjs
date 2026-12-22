@@ -44,7 +44,7 @@ const merge = (a, b) => Array.isArray(a) ? [...new Set([...a, ...b].map((x) => J
 const todo = [];
 for (const f of walk(src)) {
   const rel = path.relative(src, f).split(path.sep).join("/");
-  if (SKIP.has(rel) || KEEP.some((k) => rel.startsWith(k))) continue;
+  if (SKIP.has(rel) || (KEEP.some((k) => rel.startsWith(k)) && rel !== 'harness/backlog/TEMPLATE.md')) continue; // the template of new backlogs is harness-owned
   const out = path.join(dst, rel);
   if (!fs.existsSync(out)) { todo.push({ rel, out, f, kind: 'add' }); continue; }
   if (rel === '.claude/settings.json') {

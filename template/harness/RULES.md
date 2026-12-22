@@ -40,8 +40,18 @@ Read this file at the start of each session. These rules apply to all work in th
 - A skill that does the work of a role runs it in a subagent with that model and effort. Get them with `node harness/bin/harness.mjs model <role>` (it prints `<model> <effort>`). Pass both to the Agent tool. If the tool does not accept a full model ID, use the family name (`opus`, `sonnet`, `haiku`).
 - Do not change the harness settings yourself. The setting commands (`models-set`, `merge-set`, `config-set`) work only after the developer types `/harness-settings`. The `update` command works only after the developer types `/harness-update`.
 
+## Delegation and evidence
+- You own every subagent result. Read each diff. Write your own summary. Do not copy the subagent text.
+- Use a fresh subagent for each retry and each fix round.
+- Give a subagent file paths and the backlog number. Do not paste large content into its prompt.
+- Write one row with `node harness/bin/harness.mjs log <n> <phase> "<decision>" "<why>" "<evidence>" "<result>"` for each real decision during a run. You cannot edit the log by hand. A wrong decision gets a new row that replaces it.
+- Record each test case with `harness.mjs verdict <n> <test-id> <VERIFIED|NOT_VERIFIED|INCONCLUSIVE> <surface>`. Only VERIFIED passes. INCONCLUSIVE blocks "done" the same as a failure. Check with `harness.mjs verdict-check <n>`.
+- A hook that fails or blocks is recorded on this machine. Run `harness.mjs doctor` if a hook behaves wrongly. Do not work around a block.
+
 ## Code
-- Use the karpathy-guidelines skill when you write or change code.
+- Follow `harness/standards/principles.md` when you write or change code. These principles come from pstack and have priority.
+- The `karpathy-guidelines` skill is second. Use it only for a point that `principles.md` does not cover. If the two disagree or overlap, `principles.md` wins.
+- Read the playbook for the backlog type: `node harness/bin/harness.mjs playbook <n>` (feature, bug, or refactor). Copy its steps into your todo list.
 - Write the minimum code that works. Keep it easy to read.
 - Do not add layers, options, or abstractions that no requirement needs.
 - Change only what the backlog needs.
